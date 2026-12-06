@@ -5,6 +5,13 @@ let lastHealth = null;
 let catalog = [];
 
 const apiKey = document.querySelector('meta[name="api-key"]')?.content || '';
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const SWAL_THEME = {
+    background: '#fffcf5',
+    color: '#171717',
+    cancelButtonColor: '#57534e'
+};
 
 function apiHeaders() {
     return {
@@ -14,15 +21,34 @@ function apiHeaders() {
     };
 }
 
-// --- CONFIGURACIÓN SWEETALERT (MODO OSCURO) ---
+function setButtonLoading(button, text) {
+    const label = button.querySelector('.btn-label');
+    if (label) label.textContent = text;
+    button.disabled = true;
+    button.classList.add('is-loading');
+}
+
+function clearButtonLoading(button, text) {
+    const label = button.querySelector('.btn-label');
+    if (label) label.textContent = text;
+    button.disabled = false;
+    button.classList.remove('is-loading');
+}
+
+function formatPrice(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? `$ ${amount.toFixed(2)}` : '$ —';
+}
+
+// --- CONFIGURACIÓN SWEETALERT ---
 const Toast = Swal.mixin({
     toast: true,
     position: 'top-end',
     showConfirmButton: false,
     timer: 3000,
     timerProgressBar: true,
-    background: '#1f2937',
-    color: '#fff',
+    background: '#fffcf5',
+    color: '#171717',
     didOpen: (toast) => {
         toast.addEventListener('mouseenter', Swal.stopTimer);
         toast.addEventListener('mouseleave', Swal.resumeTimer);
@@ -30,49 +56,90 @@ const Toast = Swal.mixin({
 });
 
 const serviceLabels = {
-    mysql: 'Connected',
-    redis: 'Hit',
-    rabbitmq: 'Connected'
+    mysql: 'Conectado',
+    redis: 'Cache hit',
+    rabbitmq: 'Conectado'
 };
 
 function initChart() {
     const options = {
         chart: {
             type: 'area',
-            height: 250,
-            animations: { enabled: true, easing: 'linear', dynamicAnimation: { speed: 1000 } },
+            height: 290,
+            fontFamily: 'JetBrains Mono, monospace',
+            foreColor: '#6b6459',
+            animations: {
+                enabled: !reducedMotion,
+                easing: 'linear',
+                dynamicAnimation: { speed: 700 }
+            },
             toolbar: { show: false },
             background: 'transparent'
         },
         series: [{ name: 'Stock', data: [] }],
-        stroke: { curve: 'smooth', width: 2 },
-        colors: ['#6366f1'],
+        stroke: { curve: 'smooth', width: 2.5 },
+        colors: ['#ea580c'],
+        markers: {
+            size: 4,
+            colors: ['#ea580c'],
+            strokeColors: '#fffcf5',
+            strokeWidth: 2,
+            hover: { size: 6 }
+        },
         fill: {
             type: 'gradient',
-            gradient: { shadeIntensity: 1, opacityFrom: 0.7, opacityTo: 0.1, stops: [0, 90, 100] }
+            gradient: { shadeIntensity: 0, opacityFrom: 0.26, opacityTo: 0.02, stops: [0, 90, 100] }
         },
-        theme: { mode: 'dark' },
-        xaxis: { categories: [], labels: { show: false }, tooltip: { enabled: false } },
-        yaxis: { min: 0, max: 80 },
-        grid: { borderColor: '#374151' }
+        dataLabels: { enabled: false },
+        theme: { mode: 'light' },
+        xaxis: {
+            categories: [],
+            labels: { show: false },
+            axisBorder: { show: false },
+            axisTicks: { show: false },
+            tooltip: { enabled: false }
+        },
+        yaxis: {
+            min: 0,
+            labels: {
+                style: {
+                    colors: '#6b6459',
+                    fontFamily: 'JetBrains Mono, monospace',
+                    fontSize: '10px'
+                }
+            }
+        },
+        grid: { borderColor: '#e4dccf', strokeDashArray: 4 },
+        tooltip: {
+            theme: 'light',
+            style: { fontFamily: 'JetBrains Mono, monospace' }
+        },
+        noData: {
+            text: 'Esperando eventos…',
+            style: {
+                color: '#6b6459',
+                fontFamily: 'JetBrains Mono, monospace'
+            }
+        }
     };
 
-    chart = new ApexCharts(document.querySelector("#stockChart"), options);
+    chart = new ApexCharts(document.querySelector('#stockChart'), options);
     chart.render();
 }
 
 function addLog(message, type = 'info') {
     const terminal = document.getElementById('terminal-log');
-    const time = new Date().toLocaleTimeString('es-ES', { hour12: false });
-    let color = 'text-gray-400';
-
-    if (type === 'success') color = 'text-green-400';
-    if (type === 'warning') color = 'text-yellow-400';
-    if (type === 'error') color = 'text-red-400';
+    const time = new Date().toLocaleTimeString('es-CO', { hour12: false });
+    const logTypes = {
+        info: 'log-info',
+        success: 'log-success',
+        warning: 'log-warning',
+        error: 'log-error'
+    };
 
     const div = document.createElement('div');
-    div.className = `${color} mt-1`;
-    div.innerText = `[${time}] ${message}`;
+    div.className = `log-line ${logTypes[type] || 'log-info'}`;
+    div.textContent = `[${time}] ${message}`;
 
     terminal.appendChild(div);
     terminal.scrollTop = terminal.scrollHeight;
@@ -84,13 +151,9 @@ function setServiceStatus(name, healthy) {
 
     if (!status || !dot) return;
 
-    status.innerText = healthy ? serviceLabels[name] : 'Down';
-    status.className = `text-xs ${healthy ? 'text-gray-500' : 'text-red-400'}`;
-    dot.className = `w-3 h-3 rounded-full ${
-        healthy
-            ? 'bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]'
-            : 'bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]'
-    }`;
+    status.textContent = healthy ? serviceLabels[name] : 'Down';
+    status.className = `service-state ${healthy ? 'is-ok' : 'is-down'}`;
+    dot.className = `status-dot ${healthy ? 'is-ok' : 'is-down'}`;
 }
 
 async function fetchHealth() {
@@ -173,11 +236,33 @@ async function fetchProduct() {
         }
 
         const data = await response.json();
-        const prediction = data.prediction_text || data.ai_prediction || 'Calculando...';
+        const prediction = String(
+            data.prediction_text || data.ai_prediction || 'Calculando...'
+        ).replace(/^⚠️\s*/, '');
+        const stock = Number(data.stock) || 0;
 
-        document.getElementById('product-title').innerText = data.product;
-        document.getElementById('stock-count').innerText = data.stock;
-        document.getElementById('prediction-text').innerText = prediction;
+        document.getElementById('product-title').textContent = data.product;
+        document.getElementById('stock-count').textContent = stock;
+        document.getElementById('prediction-text').textContent = prediction;
+        document.getElementById('product-id').textContent = `SKU #${productId}`;
+        document.getElementById('product-price').textContent = formatPrice(data.price);
+        document.getElementById('last-sync').textContent =
+            `Actualizado ${new Date().toLocaleTimeString('es-CO', { hour12: false })}`;
+
+        const stockState = stock <= 0 || stock < 15 ? 'critical' : stock < 30 ? 'low' : 'ok';
+        const stockStateEl = document.getElementById('stock-state');
+        stockStateEl.textContent = stock <= 0
+            ? 'Sin stock'
+            : stock < 15
+                ? 'Crítico'
+                : stock < 30
+                    ? 'Stock bajo'
+                    : 'Saludable';
+        stockStateEl.className = `stock-state is-${stockState}`;
+
+        const gaugeFill = document.getElementById('stock-gauge-fill');
+        gaugeFill.style.width = `${Math.max(0, Math.min(100, stock))}%`;
+        gaugeFill.className = `stock-gauge-fill is-${stockState}`;
 
         const meta = document.getElementById('prediction-meta');
         if (data.prediction) {
@@ -186,29 +271,25 @@ async function fetchProduct() {
                 : data.prediction.method;
             const confidence = data.prediction.confidence || 'n/a';
             const sampleDays = data.prediction.sample_days || 0;
-            meta.innerText = `${method} · Confianza ${confidence} · ${sampleDays} día(s) de muestra`;
+            const velocity = Number(data.prediction.daily_velocity || 0).toFixed(1);
+            meta.textContent =
+                `${method} · Confianza ${confidence} · ${sampleDays} día(s) · ${velocity} u/día`;
         } else {
-            meta.innerText = '';
+            meta.textContent = 'Sin historial suficiente para calcular el forecast.';
         }
 
         const badge = document.getElementById('data-source');
-        if (data.source.includes('Redis')) {
-            badge.className = "text-xs px-2 py-1 rounded border bg-green-900 text-green-300 border-green-600";
-            badge.innerText = "⚡ " + data.source;
-        } else {
-            badge.className = "text-xs px-2 py-1 rounded border bg-gray-700 text-gray-300 border-gray-500";
-            badge.innerText = "💾 " + data.source;
-        }
+        const isCache = String(data.source).includes('Redis');
+        badge.className = `source-badge ${isCache ? 'is-cache' : 'is-db'}`;
+        badge.textContent = data.source;
 
         const aiBox = document.getElementById('ai-box');
-        if (prediction.includes('CRÍTICO') || prediction.toLowerCase().includes('agot')) {
-            aiBox.className = "bg-red-900/30 border border-red-500/50 rounded-lg p-3 mt-4 animate-pulse";
-        } else {
-            aiBox.className = "bg-indigo-900/30 border border-indigo-500/50 rounded-lg p-3 mt-4 transition-all duration-300";
-        }
+        const isCritical = /cr[ií]tico|sin stock|se agota hoy/i.test(prediction);
+        const isPending = /calculando|sin historial|insuficientes/i.test(prediction);
+        aiBox.className = `forecast-card ${isCritical ? 'is-critical' : isPending ? 'is-pending' : 'is-normal'}`;
 
         if (chartData.length > 15) chartData.shift();
-        chartData.push(data.stock);
+        chartData.push(stock);
         chart.updateSeries([{ data: chartData }]);
 
     } catch (error) {
@@ -218,10 +299,9 @@ async function fetchProduct() {
 
 async function simulateSale() {
     const btn = document.getElementById('btn-sell');
-    btn.disabled = true;
-    btn.innerHTML = '🔄 Enviando...';
+    setButtonLoading(btn, 'Enviando…');
 
-    addLog('🚀 Iniciando transacción de venta...', 'warning');
+    addLog('Iniciando transacción de venta...', 'warning');
 
     try {
         const response = await fetch('/api/sales', {
@@ -238,8 +318,8 @@ async function simulateSale() {
 
         addLog(
             data.event_published
-                ? '📤 Evento publicado en inventory_events'
-                : '⏳ Venta guardada en outbox; reintentando envío',
+                ? 'Evento publicado en inventory_events'
+                : 'Venta guardada en outbox; reintentando envío',
             data.event_published ? 'info' : 'warning'
         );
 
@@ -254,35 +334,29 @@ async function simulateSale() {
         setTimeout(() => {
             fetchProduct();
             fetchHealth();
-            btn.disabled = false;
-            btn.innerHTML = '💸 Vender (5)';
+            clearButtonLoading(btn, 'Vender 5');
         }, 1000);
 
         setTimeout(fetchProduct, 6000);
 
     } catch (error) {
-        addLog(`❌ ${error.message}`, 'error');
+        addLog(`Error: ${error.message}`, 'error');
 
         Swal.fire({
+            ...SWAL_THEME,
             icon: 'error',
             title: 'No se pudo vender',
-            text: error.message,
-            background: '#1f2937',
-            color: '#fff'
+            text: error.message
         });
 
-        btn.disabled = false;
-        btn.innerHTML = '💸 Vender (5)';
+        clearButtonLoading(btn, 'Vender 5');
     }
 }
 
 async function restockProduct() {
     const btn = document.getElementById('btn-restock');
-    const originalText = btn.innerHTML;
-
-    btn.disabled = true;
-    btn.innerHTML = '🚛 Cargando...';
-    addLog('📦 Iniciando orden de compra con proveedores...', 'info');
+    setButtonLoading(btn, 'Cargando…');
+    addLog('Iniciando orden de compra con proveedores...', 'info');
 
     try {
         const response = await fetch(`/api/products/${productId}/restock`, {
@@ -299,8 +373,8 @@ async function restockProduct() {
 
         addLog(
             data.event_published
-                ? '📥 Stock recibido y evento publicado en inventory_events'
-                : '📥 Stock recibido; evento guardado en outbox',
+                ? 'Stock recibido y evento publicado en inventory_events'
+                : 'Stock recibido; evento guardado en outbox',
             data.event_published ? 'success' : 'warning'
         );
 
@@ -313,36 +387,32 @@ async function restockProduct() {
         setTimeout(() => {
             fetchProduct();
             fetchHealth();
-            btn.disabled = false;
-            btn.innerHTML = originalText;
+            clearButtonLoading(btn, 'Surtir 20');
         }, 1000);
 
         setTimeout(fetchProduct, 6000);
 
     } catch (error) {
-        addLog(`❌ ${error.message}`, 'error');
-        btn.disabled = false;
-        btn.innerHTML = originalText;
+        addLog(`Error: ${error.message}`, 'error');
+        clearButtonLoading(btn, 'Surtir 20');
     }
 }
 
 async function resetSimulation() {
     const result = await Swal.fire({
+        ...SWAL_THEME,
         title: '¿Reiniciar simulación?',
-        text: "Esto borrará las ventas del producto seleccionado y reiniciará su stock a 50.",
+        text: 'Esto borrará las ventas del producto seleccionado y reiniciará su stock a 50.',
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
+        confirmButtonColor: '#b91c1c',
         confirmButtonText: 'Sí, borrar todo',
-        cancelButtonText: 'Cancelar',
-        background: '#1f2937',
-        color: '#fff'
+        cancelButtonText: 'Cancelar'
     });
 
     if (!result.isConfirmed) return;
 
-    addLog('🔄 Iniciando reseteo del sistema...', 'warning');
+    addLog('Iniciando reseteo del sistema...', 'warning');
 
     try {
         const response = await fetch('/api/reset', {
@@ -360,14 +430,13 @@ async function resetSimulation() {
         chartData = [];
         chart.updateSeries([{ data: [] }]);
 
-        addLog('✨ Sistema formateado. Listo para nueva demo.', 'success');
+        addLog('Sistema formateado. Listo para nueva demo.', 'success');
 
         Swal.fire({
+            ...SWAL_THEME,
             title: '¡Reiniciado!',
             text: 'El sistema está limpio y listo.',
             icon: 'success',
-            background: '#1f2937',
-            color: '#fff',
             timer: 2000,
             showConfirmButton: false
         });
@@ -377,14 +446,13 @@ async function resetSimulation() {
         fetchHealth();
 
     } catch (error) {
-        addLog(`❌ ${error.message}`, 'error');
+        addLog(`Error: ${error.message}`, 'error');
 
         Swal.fire({
+            ...SWAL_THEME,
             icon: 'error',
             title: 'Reset no disponible',
-            text: error.message,
-            background: '#1f2937',
-            color: '#fff'
+            text: error.message
         });
     }
 }
@@ -393,18 +461,18 @@ async function openProductForm(product = null) {
     const isEdit = Boolean(product);
 
     const result = await Swal.fire({
+        ...SWAL_THEME,
         title: isEdit ? 'Editar producto' : 'Nuevo producto',
         html: `
-            <input id="swal-name" class="swal2-input" placeholder="Nombre">
-            <input id="swal-price" class="swal2-input" placeholder="Precio" type="number" min="0" step="0.01">
-            <input id="swal-stock" class="swal2-input" placeholder="Stock" type="number" min="0" step="1">
+            <input id="swal-name" class="swal2-input" placeholder="Nombre" aria-label="Nombre del producto">
+            <input id="swal-price" class="swal2-input" placeholder="Precio" type="number" min="0" step="0.01" aria-label="Precio del producto">
+            <input id="swal-stock" class="swal2-input" placeholder="Stock" type="number" min="0" step="1" aria-label="Stock del producto">
         `,
         focusConfirm: false,
         showCancelButton: true,
+        confirmButtonColor: '#ea580c',
         confirmButtonText: isEdit ? 'Guardar' : 'Crear',
         cancelButtonText: 'Cancelar',
-        background: '#1f2937',
-        color: '#fff',
         didOpen: () => {
             document.getElementById('swal-name').value = product ? product.name : '';
             document.getElementById('swal-price').value = product ? product.price : '';
@@ -470,11 +538,10 @@ async function openProductForm(product = null) {
         });
     } catch (error) {
         Swal.fire({
+            ...SWAL_THEME,
             icon: 'error',
             title: 'No se pudo guardar',
-            text: error.message,
-            background: '#1f2937',
-            color: '#fff'
+            text: error.message
         });
     }
 }
@@ -484,26 +551,23 @@ async function deleteSelectedProduct() {
 
     if (!product) {
         Swal.fire({
+            ...SWAL_THEME,
             icon: 'warning',
             title: 'Producto no disponible',
-            text: 'Selecciona un producto de la lista.',
-            background: '#1f2937',
-            color: '#fff'
+            text: 'Selecciona un producto de la lista.'
         });
         return;
     }
 
     const result = await Swal.fire({
+        ...SWAL_THEME,
         title: `¿Eliminar ${product.name}?`,
         text: 'También se eliminarán sus ventas asociadas.',
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
+        confirmButtonColor: '#b91c1c',
         confirmButtonText: 'Sí, eliminar',
-        cancelButtonText: 'Cancelar',
-        background: '#1f2937',
-        color: '#fff'
+        cancelButtonText: 'Cancelar'
     });
 
     if (!result.isConfirmed) return;
@@ -520,7 +584,7 @@ async function deleteSelectedProduct() {
             throw new Error(data.message || 'No se pudo eliminar el producto.');
         }
 
-        addLog(`🗑️ Producto eliminado: ${product.name}`, 'warning');
+        addLog(`Producto eliminado: ${product.name}`, 'warning');
 
         productId = 1;
         chartData = [];
@@ -536,11 +600,10 @@ async function deleteSelectedProduct() {
         });
     } catch (error) {
         Swal.fire({
+            ...SWAL_THEME,
             icon: 'error',
             title: 'No se pudo eliminar',
-            text: error.message,
-            background: '#1f2937',
-            color: '#fff'
+            text: error.message
         });
     }
 }
