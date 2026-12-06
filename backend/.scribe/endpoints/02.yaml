@@ -1,55 +1,122 @@
-name: Sistema
-description: ''
+name: 'Gestión de Ventas'
+description: |-
+
+  Endpoints para procesar transacciones de ventas y eventos asíncronos.
+
+  Cuando se registra una venta, el sistema:
+  1. Guarda la transacción en MySQL
+  2. Actualiza el stock del producto
+  3. Envía un evento a RabbitMQ para procesamiento asíncrono por el Forecast Worker
+  4. El Forecast Worker calcula y actualiza la predicción de agotamiento de stock
 endpoints:
   -
     custom: []
     httpMethods:
       - POST
-    uri: api/reset
+    uri: api/sales
     metadata:
       custom: []
-      groupName: Sistema
-      groupDescription: ''
+      groupName: 'Gestión de Ventas'
+      groupDescription: |-
+
+        Endpoints para procesar transacciones de ventas y eventos asíncronos.
+
+        Cuando se registra una venta, el sistema:
+        1. Guarda la transacción en MySQL
+        2. Actualiza el stock del producto
+        3. Envía un evento a RabbitMQ para procesamiento asíncrono por el Forecast Worker
+        4. El Forecast Worker calcula y actualiza la predicción de agotamiento de stock
       subgroup: ''
       subgroupDescription: ''
-      title: 'Reiniciar Simulación'
+      title: 'Registrar Nueva Venta'
       description: |-
-        ⚠️ **ZONA DE PELIGRO** ⚠️
+        Este endpoint recibe una orden de compra, la guarda en MySQL y envía un evento asíncrono
+        a RabbitMQ ('inventory_events') para que el Forecast Worker procese la predicción de stock.
 
-        Este endpoint borra todo el historial de ventas en MySQL, restablece el stock del producto
-        con ID 1 a 50 unidades, elimina la predicción de ventas y borra la memoria caché de Redis.
-
-        **Se usa únicamente para reiniciar la demo desde cero.** No usar en producción.
-
-        Acciones realizadas:
-        - Elimina todas las ventas registradas (truncate en tabla `sales`)
-        - Restablece el stock del producto ID 1 a 50 unidades
-        - Elimina la predicción de ventas del producto
-        - Borra la caché de Redis para la predicción del producto
-      authenticated: false
+        El evento en RabbitMQ contiene información sobre la venta y permite al Forecast Worker
+        recalcular las predicciones de cuándo se agotará el inventario basándose en la velocidad de ventas.
+      authenticated: true
       deprecated: false
     headers:
+      X-API-Key: demo-api-key
       Content-Type: application/json
       Accept: application/json
     urlParameters: []
     cleanUrlParameters: []
     queryParameters: []
     cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
+    bodyParameters:
+      product_id:
+        custom: []
+        name: product_id
+        description: 'ID del producto a vender. Debe existir en la base de datos.'
+        required: true
+        example: 1
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      quantity:
+        custom: []
+        name: quantity
+        description: 'Cantidad de unidades a vender. Debe ser mayor a 0.'
+        required: true
+        example: 5
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      product_id: 1
+      quantity: 5
     fileParameters: []
     responses:
       -
         custom: []
-        status: 200
+        status: 201
         content: |-
           {
-            "message": "Simulación reiniciada"
+            "message": "Venta registrada y notificada al Forecast Worker",
+            "data": {
+              "id": 15,
+              "product_id": 1,
+              "quantity": 5,
+              "created_at": "2024-01-15T10:30:00.000000Z",
+              "updated_at": "2024-01-15T10:30:00.000000Z"
+            },
+            "event_published": true
           }
         headers: []
-        description: 'Simulación reiniciada exitosamente'
+        description: 'Venta registrada exitosamente'
+      -
+        custom: []
+        status: 404
+        content: |-
+          {
+            "message": "No query results for model [App\\Models\\Product] 999"
+          }
+        headers: []
+        description: 'Producto no encontrado'
+      -
+        custom: []
+        status: 422
+        content: |-
+          {
+            "message": "The given data was invalid.",
+            "errors": {
+              "product_id": ["The product id field is required."],
+              "quantity": ["The quantity must be at least 1."]
+            }
+          }
+        headers: []
+        description: 'Validación fallida'
     responseFields: []
-    auth: []
+    auth:
+      - headers
+      - X-API-Key
+      - demo-api-key
     controller: null
     method: null
     route: null

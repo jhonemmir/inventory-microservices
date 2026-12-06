@@ -9,5 +9,10 @@ class Product extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'price', 'stock', 'sales_prediction'];
+    protected $fillable = ['name', 'price', 'stock', 'sales_prediction', 'sales_prediction_data', 'prediction_updated_at'];
+
+    protected $casts = [
+        'sales_prediction_data' => 'array',
+        'prediction_updated_at' => 'datetime',
+    ];
 }

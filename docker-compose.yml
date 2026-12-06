@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   backend:
     build:
@@ -14,10 +12,19 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - db
-      - redis
-      - rabbitmq
-    command: sh -c "composer install && php artisan serve --host=0.0.0.0 --port=8000"
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["sh", "/var/www/docker/entrypoint.sh"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
 
   ai_worker:
     build:
@@ -28,10 +35,50 @@ services:
     restart: unless-stopped
     volumes:
       - ./ai_worker:/app
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: inventory_db
+      DB_USERNAME: inventory
+      DB_PASSWORD: inventorypassword
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: inventory
+      RABBITMQ_PASSWORD: inventorypassword
+      RABBITMQ_QUEUE: inventory_events
+      RABBITMQ_DLX: inventory_dlx
+      RABBITMQ_DLQ: inventory_events_dlq
+      RABBITMQ_DLQ_ROUTING_KEY: inventory_events_dlq
     depends_on:
-      - db
-      - rabbitmq
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     command: python main.py
+
+  outbox_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: inventory_backend
+    container_name: inventory_outbox
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./backend:/var/www
+    depends_on:
+      backend:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["php", "artisan", "outbox:publish", "--loop", "--sleep=5"]
 
   db:
     image: mysql:8.0
@@ -39,22 +86,36 @@ services:
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: inventory_db
+      MYSQL_USER: inventory
+      MYSQL_PASSWORD: inventorypassword
       MYSQL_ROOT_PASSWORD: rootpassword
     ports:
       - "3306:3306"
     volumes:
       - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -prootpassword --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: inventory_rabbitmq
     restart: unless-stopped
     ports:
-      - "5672:5672"   
-      - "15672:15672" 
+      - "5672:5672"
+      - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: inventory
+      RABBITMQ_DEFAULT_PASS: inventorypassword
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
 
   redis:
     image: redis:alpine
@@ -62,6 +123,11 @@ services:
     restart: unless-stopped
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   dbdata:

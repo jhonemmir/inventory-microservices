@@ -1,57 +1,59 @@
 <?php
 
-use Knuckles\Scribe\Extracting\Strategies;
-use Knuckles\Scribe\Config\Defaults;
 use Knuckles\Scribe\Config\AuthIn;
-use function Knuckles\Scribe\Config\{removeStrategies, configureStrategy};
+use Knuckles\Scribe\Config\Defaults;
+use Knuckles\Scribe\Extracting\Strategies;
+
+use function Knuckles\Scribe\Config\configureStrategy;
+use function Knuckles\Scribe\Config\removeStrategies;
 
 // Only the most common configs are shown. See the https://scribe.knuckles.wtf/laravel/reference/config for all.
 
 return [
     // The HTML <title> for the generated documentation.
-    'title' => config('app.name') . ' API Documentation',
+    'title' => config('app.name').' API Documentation',
 
     // A short description of your API. Will be included in the docs webpage, Postman collection and OpenAPI spec.
-    'description' => 'API REST para sistema de inventario con predicción de stock mediante IA. Arquitectura de microservicios con Laravel (backend), Python (AI Worker), RabbitMQ (mensajería), Redis (caché) y MySQL (base de datos).',
+    'description' => 'API REST para gestión de inventario con forecast de demanda mediante media móvil de 14 días. Arquitectura event-driven con Laravel (backend), Python (forecast worker), RabbitMQ (mensajería), Redis (caché) y MySQL (base de datos).',
 
     // Text to place in the "Introduction" section, right after the `description`. Markdown and HTML are supported.
-    'intro_text' => <<<INTRO
-        # Sistema de Inventario Inteligente
-        
-        Esta API permite gestionar un inventario de productos con capacidades de predicción de stock mediante inteligencia artificial.
-        
+    'intro_text' => <<<'INTRO'
+        # Sistema de Inventario Event-Driven
+
+        Esta API permite gestionar productos, ventas, stock y forecasts de agotamiento de stock.
+
         ## Arquitectura
-        
-        El sistema está compuesto por varios microservicios:
-        
-        - **Backend (Laravel)**: API REST principal que gestiona ventas, productos y stock
-        - **AI Worker (Python)**: Procesa eventos de ventas desde RabbitMQ y calcula predicciones de agotamiento de stock
-        - **RabbitMQ**: Sistema de mensajería asíncrona para eventos de ventas
-        - **Redis**: Caché en memoria para predicciones de IA
-        - **MySQL**: Base de datos persistente para productos y ventas
-        
+
+        El sistema está compuesto por los siguientes componentes:
+
+        - **Backend (Laravel)**: API REST principal que gestiona ventas, productos, stock y outbox
+        - **Forecast Worker (Python)**: Procesa eventos desde RabbitMQ y calcula un forecast diario
+        - **Outbox Worker (Laravel)**: Reintenta eventos que no pudieron publicarse en RabbitMQ
+        - **RabbitMQ**: Cola durable `inventory_events` con dead-letter queue
+        - **Redis**: Caché en memoria para el forecast
+        - **MySQL**: Base de datos persistente para productos, ventas, predicciones y outbox
+
         ## Flujo de Trabajo
-        
+
         1. Se registra una venta mediante `POST /api/sales`
-        2. El stock se actualiza en MySQL
-        3. Se envía un evento a RabbitMQ
-        4. El AI Worker procesa el evento y calcula cuándo se agotará el stock
-        5. La predicción se almacena en MySQL y Redis para acceso rápido
-        
+        2. La venta, el stock y el evento de outbox se guardan en una transacción
+        3. El backend intenta publicar el evento en RabbitMQ
+        4. El Forecast Worker calcula la media móvil diaria y actualiza MySQL y Redis
+
         ## Endpoints Principales
-        
+
         - **Ventas**: Registrar nuevas transacciones
-        - **Productos**: Consultar información y predicciones de stock
+        - **Productos**: Listar, crear, consultar, actualizar y eliminar productos
         - **Inventario**: Reabastecer stock de productos
-        - **Sistema**: Reiniciar simulación (útil para demos)
-        
+        - **Sistema**: Health check y reinicio de demo
+
         <aside>Al hacer scroll, verás ejemplos de código para trabajar con la API en diferentes lenguajes de programación en el área oscura a la derecha (o como parte del contenido en móvil).
         Puedes cambiar el lenguaje usado con las pestañas en la esquina superior derecha (o desde el menú de navegación en la parte superior izquierda en móvil).</aside>
     INTRO,
 
     // The base URL displayed in the docs.
     // If you're using `laravel` type, you can set this to a dynamic string, like '{{ config("app.tenant_url") }}' to get a dynamic base URL.
-    'base_url' => config("app.url"),
+    'base_url' => config('app.url'),
 
     // Routes to include in the docs
     'routes' => [
@@ -109,7 +111,7 @@ return [
     ],
 
     'external' => [
-        'html_attributes' => []
+        'html_attributes' => [],
     ],
 
     'try_it_out' => [
@@ -130,28 +132,28 @@ return [
     // How is your API authenticated? This information will be used in the displayed docs, generated examples and response calls.
     'auth' => [
         // Set this to true if ANY endpoints in your API use authentication.
-        'enabled' => false,
+        'enabled' => true,
 
         // Set this to true if your API should be authenticated by default. If so, you must also set `enabled` (above) to true.
         // You can then use @unauthenticated or @authenticated on individual endpoints to change their status from the default.
         'default' => false,
 
         // Where is the auth value meant to be sent in a request?
-        'in' => AuthIn::BEARER->value,
+        'in' => AuthIn::HEADER->value,
 
         // The name of the auth parameter (e.g. token, key, apiKey) or header (e.g. Authorization, Api-Key).
-        'name' => 'key',
+        'name' => 'X-API-Key',
 
         // The value of the parameter to be used by Scribe to authenticate response calls.
         // This will NOT be included in the generated documentation. If empty, Scribe will use a random value.
-        'use_value' => env('SCRIBE_AUTH_KEY'),
+        'use_value' => env('API_KEY'),
 
         // Placeholder your users will see for the auth parameter in the example requests.
         // Set this to null if you want Scribe to use a random value as placeholder instead.
-        'placeholder' => '{YOUR_AUTH_KEY}',
+        'placeholder' => 'demo-api-key',
 
         // Any extra authentication-related info for your users. Markdown and HTML are supported.
-        'extra_info' => 'You can retrieve your token by visiting your dashboard and clicking <b>Generate API token</b>.',
+        'extra_info' => 'Los endpoints de escritura requieren el header <code>X-API-Key</code>. En la demo local el valor es <code>demo-api-key</code>.',
     ],
 
     // Example requests for each endpoint will be shown in each of these languages.
@@ -271,7 +273,7 @@ return [
         ),
         'responseFields' => [
             ...Defaults::RESPONSE_FIELDS_STRATEGIES,
-        ]
+        ],
     ],
 
     // For response calls, API resource responses and transformer responses,

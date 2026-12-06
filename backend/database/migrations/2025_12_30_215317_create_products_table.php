@@ -17,8 +17,8 @@ return new class extends Migration
             $table->decimal('price', 10, 2);
             $table->integer('stock');
             // Este campo lo llenará la IA de Python
-            $table->string('sales_prediction')->nullable()->comment('Ej: Se agota en 3 días'); 
-            $table->timestamps();        
+            $table->string('sales_prediction')->nullable()->comment('Ej: Se agota en 3 días');
+            $table->timestamps();
         });
     }
 

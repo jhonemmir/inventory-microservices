@@ -43,6 +43,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Demo Mode
+    |--------------------------------------------------------------------------
+    |
+    | Habilita endpoints destructivos de demostración, como /api/reset.
+    | Nunca lo actives en producción.
+    |
+    */
+
+    'demo_mode' => (bool) env('DEMO_MODE', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Demo Credentials & API Key
+    |--------------------------------------------------------------------------
+    |
+    | Credenciales de la demo local. No usar en producción.
+    |
+    */
+
+    'api_key' => env('API_KEY'),
+    'demo_user_email' => env('DEMO_USER_EMAIL', 'demo@example.com'),
+    'demo_user_password' => env('DEMO_USER_PASSWORD', 'password'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application URL
     |--------------------------------------------------------------------------
     |

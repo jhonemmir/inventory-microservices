@@ -3,9 +3,61 @@ description: |-
 
   APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
 
-  Las predicciones de IA se almacenan tanto en Redis (para acceso rápido) como en MySQL
+  Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
   (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
 endpoints:
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/products
+    metadata:
+      custom: []
+      groupName: 'Gestión de Inventario'
+      groupDescription: |-
+
+        APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
+
+        Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
+        (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Listar Productos'
+      description: 'Devuelve todos los productos con su stock y la última predicción conocida.'
+      authenticated: false
+      deprecated: false
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: |-
+          [
+            {
+              "id": 1,
+              "name": "Camisa Laravel",
+              "price": "25.00",
+              "stock": 50,
+              "ai_prediction": "Calculando...",
+              "prediction": null
+            }
+          ]
+        headers: []
+        description: 'Listado de productos'
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
   -
     custom: []
     httpMethods:
@@ -18,18 +70,19 @@ endpoints:
 
         APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
 
-        Las predicciones de IA se almacenan tanto en Redis (para acceso rápido) como en MySQL
+        Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
         (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
       subgroup: ''
       subgroupDescription: ''
       title: 'Consultar Producto'
       description: |-
         Obtiene la información actual del producto, incluyendo la predicción de agotamiento de stock
-        calculada por el AI Worker y la fuente de los datos (Redis o MySQL).
+        calculada por el Forecast Worker y la fuente de los datos (Redis o MySQL).
 
         La respuesta incluye:
         - Información básica del producto (nombre, precio, stock actual)
-        - Predicción de IA sobre cuándo se agotará el inventario
+        - Texto de la predicción para mostrar en el dashboard
+        - Objeto estructurado con días restantes, velocidad diaria y confianza
         - Fuente de la predicción (Redis para acceso rápido o MySQL como respaldo)
       authenticated: false
       deprecated: false
@@ -63,8 +116,20 @@ endpoints:
           {
             "product": "Camisa Laravel",
             "price": "25.00",
-            "stock": 35,
-            "ai_prediction": "Se agota en 13.5 días",
+            "stock": 45,
+            "ai_prediction": "Se agota en 9.0 días",
+            "prediction_text": "Se agota en 9.0 días",
+            "prediction": {
+              "text": "Se agota en 9.0 días",
+              "days_left": 9.0,
+              "daily_velocity": 5.0,
+              "confidence": "baja",
+              "method": "moving_average_14d",
+              "sample_days": 1,
+              "active_days": 1,
+              "calculated_at": "2026-12-06T01:00:00"
+            },
+            "prediction_updated_at": "2026-12-06T01:00:00+00:00",
             "source": "Redis (RAM)"
           }
         headers: []
@@ -74,23 +139,13 @@ endpoints:
         status: 200
         content: |-
           {
-            "product": "Pantalón Django",
-            "price": "45.00",
-            "stock": 20,
-            "ai_prediction": "⚠️ ¡CRÍTICO! Se agota hoy",
-            "source": "MySQL (Disk)"
-          }
-        headers: []
-        description: 'Producto con predicción en MySQL'
-      -
-        custom: []
-        status: 200
-        content: |-
-          {
-            "product": "Zapatos FastAPI",
-            "price": "60.00",
+            "product": "Camisa Laravel",
+            "price": "25.00",
             "stock": 50,
             "ai_prediction": "Calculando...",
+            "prediction_text": "Calculando...",
+            "prediction": null,
+            "prediction_updated_at": null,
             "source": "MySQL (Disk)"
           }
         headers: []
@@ -113,6 +168,296 @@ endpoints:
     custom: []
     httpMethods:
       - POST
+    uri: api/products
+    metadata:
+      custom: []
+      groupName: 'Gestión de Inventario'
+      groupDescription: |-
+
+        APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
+
+        Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
+        (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Crear Producto'
+      description: ''
+      authenticated: true
+      deprecated: false
+    headers:
+      X-API-Key: demo-api-key
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      name:
+        custom: []
+        name: name
+        description: 'Nombre del producto.'
+        required: true
+        example: 'Pantalón Django'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      price:
+        custom: []
+        name: price
+        description: 'Precio unitario.'
+        required: true
+        example: 45.0
+        type: number
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      stock:
+        custom: []
+        name: stock
+        description: 'Stock inicial.'
+        required: true
+        example: 20
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      name: 'Pantalón Django'
+      price: 45.0
+      stock: 20
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 201
+        content: |-
+          {
+            "message": "Producto creado",
+            "data": {
+              "id": 2,
+              "name": "Pantalón Django",
+              "price": "45.00",
+              "stock": 20,
+              "sales_prediction": null,
+              "sales_prediction_data": null,
+              "prediction_updated_at": null
+            }
+          }
+        headers: []
+        description: 'Producto creado'
+      -
+        custom: []
+        status: 422
+        content: |-
+          {
+            "message": "The given data was invalid.",
+            "errors": {
+              "name": ["The name field is required."]
+            }
+          }
+        headers: []
+        description: 'Validación fallida'
+    responseFields: []
+    auth:
+      - headers
+      - X-API-Key
+      - demo-api-key
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - PUT
+    uri: 'api/products/{id}'
+    metadata:
+      custom: []
+      groupName: 'Gestión de Inventario'
+      groupDescription: |-
+
+        APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
+
+        Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
+        (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Actualizar Producto'
+      description: |-
+        Si cambia el stock, se invalida la predicción anterior hasta que el worker
+        procese el siguiente evento.
+      authenticated: true
+      deprecated: false
+    headers:
+      X-API-Key: demo-api-key
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      id:
+        custom: []
+        name: id
+        description: 'ID del producto a actualizar.'
+        required: true
+        example: 2
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      id: 2
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      name:
+        custom: []
+        name: name
+        description: 'Nombre del producto.'
+        required: false
+        example: 'Pantalón Django'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      price:
+        custom: []
+        name: price
+        description: 'Precio unitario.'
+        required: false
+        example: 49.0
+        type: number
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      stock:
+        custom: []
+        name: stock
+        description: 'Stock actual.'
+        required: false
+        example: 25
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      name: 'Pantalón Django'
+      price: 49.0
+      stock: 25
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: |-
+          {
+            "message": "Producto actualizado",
+            "data": {
+              "id": 2,
+              "name": "Pantalón Django",
+              "price": "49.00",
+              "stock": 25,
+              "sales_prediction": null,
+              "sales_prediction_data": null,
+              "prediction_updated_at": null
+            }
+          }
+        headers: []
+        description: 'Producto actualizado'
+      -
+        custom: []
+        status: 404
+        content: |-
+          {
+            "message": "No query results for model [App\\Models\\Product] 999"
+          }
+        headers: []
+        description: 'Producto no encontrado'
+    responseFields: []
+    auth:
+      - headers
+      - X-API-Key
+      - demo-api-key
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: 'api/products/{id}'
+    metadata:
+      custom: []
+      groupName: 'Gestión de Inventario'
+      groupDescription: |-
+
+        APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
+
+        Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
+        (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Eliminar Producto'
+      description: 'El producto de demostración (ID 1) está protegido para no romper el dashboard.'
+      authenticated: true
+      deprecated: false
+    headers:
+      X-API-Key: demo-api-key
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      id:
+        custom: []
+        name: id
+        description: 'ID del producto a eliminar.'
+        required: true
+        example: 2
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      id: 2
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 204
+        content: ''
+        headers: []
+        description: 'Producto eliminado'
+      -
+        custom: []
+        status: 422
+        content: |-
+          {
+            "message": "El producto de demostración no se puede eliminar."
+          }
+        headers: []
+        description: 'Producto de demostración protegido'
+    responseFields: []
+    auth:
+      - headers
+      - X-API-Key
+      - demo-api-key
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
     uri: 'api/products/{id}/restock'
     metadata:
       custom: []
@@ -121,20 +466,18 @@ endpoints:
 
         APIs para consultar y gestionar productos, stock y predicciones de agotamiento.
 
-        Las predicciones de IA se almacenan tanto en Redis (para acceso rápido) como en MySQL
+        Las predicciones se almacenan tanto en Redis (para acceso rápido) como en MySQL
         (para persistencia). El endpoint muestra de dónde proviene la predicción actual.
       subgroup: ''
       subgroupDescription: ''
       title: 'Reabastecer Stock'
       description: |-
         Agrega unidades al inventario del producto y dispara un evento a RabbitMQ para que
-        el AI Worker recalcule la predicción de agotamiento basándose en el nuevo stock.
-
-        Este endpoint es útil para simular reabastecimientos y ver cómo afectan a las
-        predicciones de la IA sobre el agotamiento del inventario.
-      authenticated: false
+        el Forecast Worker recalcule la predicción de agotamiento basándose en el nuevo stock.
+      authenticated: true
       deprecated: false
     headers:
+      X-API-Key: demo-api-key
       Content-Type: application/json
       Accept: application/json
     urlParameters:
@@ -175,7 +518,8 @@ endpoints:
         content: |-
           {
             "message": "Stock actualizado",
-            "new_stock": 70
+            "new_stock": 70,
+            "event_published": true
           }
         headers: []
         description: 'Stock reabastecido exitosamente'
@@ -201,7 +545,10 @@ endpoints:
         headers: []
         description: 'Validación fallida'
     responseFields: []
-    auth: []
+    auth:
+      - headers
+      - X-API-Key
+      - demo-api-key
     controller: null
     method: null
     route: null
